@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coin Smith — PSBT Builder</title>
+    <style>
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: monospace;
+            background: #0f0f0f;
+            color: #e0e0e0;
+            padding: 24px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        h1 {
+            color: #f5a623;
+            font-size: 18px;
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 12px;
+            margin-bottom: 24px;
+        }
+
+        label {
+            display: block;
+            color: #aaa;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 140px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            color: #e0e0e0;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            resize: vertical;
+            border-radius: 4px;
+        }
+
+        button {
+            margin-top: 10px;
+            padding: 8px 20px;
+            background: #f5a623;
+            color: #000;
+            border: none;
+            font-weight: bold;
+            font-family: monospace;
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        button:hover {
+            background: #e0952a;
+        }
+
+        .file-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        input[type=file] {
+            color: #aaa;
+            font-size: 12px;
+        }
+
+        #error {
+            color: #ff5555;
+            background: #1a0a0a;
+            border: 1px solid #ff5555;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: 16px;
+            display: none;
+        }
+
+        #result {
+            margin-top: 24px;
+            display: none;
+        }
+
+        .section {
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            color: #f5a623;
+            font-size: 13px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 4px;
+            margin-bottom: 10px;
+        }
+
+        .kv {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 4px;
+        }
+
+        .kv .k {
+            color: #888;
+            min-width: 160px;
+        }
+
+        .kv .v {
+            color: #e0e0e0;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 1px 7px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+
+        .badge-change {
+            background: #1a3a1a;
+            color: #5fca5f;
+            border: 1px solid #5fca5f;
+        }
+
+        .badge-payment {
+            background: #1a1a3a;
+            color: #5f9fca;
+            border: 1px solid #5f9fca;
+        }
+
+        .badge-rbf {
+            background: #3a1a1a;
+            color: #ca5f5f;
+            border: 1px solid #ca5f5f;
+        }
+
+        .badge-ok {
+            background: #1a3a1a;
+            color: #5fca5f;
+            border: 1px solid #5fca5f;
+        }
+
+        .badge-warn {
+            background: #3a2a0a;
+            color: #f5a623;
+            border: 1px solid #f5a623;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th {
+            text-align: left;
+            color: #888;
+            padding: 4px 8px;
+            border-bottom: 1px solid #333;
+        }
+
+        td {
+            padding: 4px 8px;
+            border-bottom: 1px solid #1f1f1f;
+            color: #e0e0e0;
+        }
+
+        tr:hover td {
+            background: #1a1a1a;
+        }
+
+        .warn-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .psbt-box {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            padding: 8px;
+            border-radius: 4px;
+            word-break: break-all;
+            font-size: 11px;
+            color: #888;
+            max-height: 60px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .psbt-box.expanded {
+            max-height: none;
+        }
+
+        .psbt-hint {
+            font-size: 11px;
+            color: #555;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>⚡ Coin Smith</h1>
+    <p class="subtitle">PSBT Transaction Builder</p>
+
+    <div class="section">
+        <label>Load fixture JSON file</label>
+        <div class="file-row">
+            <input type="file" id="fileInput" accept=".json">
+        </div>
+        <label>— or paste fixture JSON —</label>
+        <textarea id="fixtureText"
+            placeholder='{"network":"mainnet","utxos":[...],"payments":[...],"change":{...},"fee_rate_sat_vb":5}'></textarea>
+        <button onclick="buildTx()">Build PSBT</button>
+    </div>
+
+    <div id="error"></div>
+
+    <div id="result">
+
+        <div class="section">
+            <div class="section-title">Summary</div>
+            <div class="kv"><span class="k">Network</span> <span class="v" id="r-network"></span></div>
+            <div class="kv"><span class="k">Strategy</span> <span class="v" id="r-strategy"></span></div>
+            <div class="kv"><span class="k">Total inputs</span> <span class="v" id="r-inputs"></span></div>
+            <div class="kv"><span class="k">Total outputs</span><span class="v" id="r-outputs"></span></div>
+            <div class="kv"><span class="k">Fee</span> <span class="v" id="r-fee"></span></div>
+            <div class="kv"><span class="k">Fee rate</span> <span class="v" id="r-feerate"></span></div>
+            <div class="kv"><span class="k">vbytes</span> <span class="v" id="r-vbytes"></span></div>
+            <div class="kv"><span class="k">Balance</span> <span class="v" id="r-balance"></span></div>
+            <div class="kv"><span class="k">RBF signaling</span><span class="v" id="r-rbf"></span></div>
+            <div class="kv"><span class="k">Locktime</span> <span class="v" id="r-locktime"></span></div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Selected Inputs</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>txid (short)</th>
+                        <th>vout</th>
+                        <th>value (sats)</th>
+                        <th>type</th>
+                    </tr>
+                </thead>
+                <tbody id="t-inputs"></tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Outputs</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>n</th>
+                        <th>value (sats)</th>
+                        <th>type</th>
+                        <th>kind</th>
+                    </tr>
+                </thead>
+                <tbody id="t-outputs"></tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <div class="section-title">Warnings</div>
+            <div class="warn-list" id="r-warnings"><span style="color:#555">none</span></div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">PSBT (base64) <span style="color:#555;font-size:11px">— click to expand</span>
+            </div>
+            <div class="psbt-box" id="r-psbt" onclick="this.classList.toggle('expanded')"></div>
+            <div class="psbt-hint" id="r-psbt-hint"></div>
+        </div>
+
+    </div>
+
+    <script>
+        const $ = id => document.getElementById(id);
+
+        $('fileInput').addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => $('fixtureText').value = ev.target.result;
+            reader.readAsText(file);
+        });
+
+        async function buildTx() {
+            const raw = $('fixtureText').value.trim();
+            if (!raw) { showErr('Paste or load a fixture JSON first.'); return; }
+            let fixture;
+            try { fixture = JSON.parse(raw); } catch (e) { showErr('Invalid JSON: ' + e.message); return; }
+
+            $('error').style.display = 'none';
+            $('result').style.display = 'none';
+
+            let r;
+            try {
+                const resp = await fetch('/api/build', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(fixture)
+                });
+                r = await resp.json();
+            } catch (e) { showErr('Server error: ' + e.message); return; }
+
+            if (!r.ok) { showErr('Error [' + r.error.code + ']: ' + r.error.message); return; }
+
+            // Summary
+            $('r-network').textContent = r.network;
+            $('r-strategy').textContent = r.strategy;
+            $('r-inputs').textContent = r.selected_inputs.length;
+            $('r-outputs').textContent = r.outputs.length + (r.change_index !== null ? ' (includes change)' : ' (no change)');
+            $('r-fee').textContent = r.fee_sats.toLocaleString() + ' sats';
+            $('r-feerate').textContent = r.fee_rate_sat_vb + ' sat/vbyte';
+            $('r-vbytes').textContent = r.vbytes + ' vb';
+            $('r-locktime').textContent = r.locktime === 0 ? 'none' : r.locktime + ' (' + r.locktime_type + ')';
+            const totalIn  = r.selected_inputs.reduce((s, u) => s + u.value_sats, 0);
+            const totalOut = r.outputs.reduce((s, o) => s + o.value_sats, 0);
+            const ok = totalIn === totalOut + r.fee_sats;
+            $('r-balance').innerHTML = totalIn.toLocaleString() + ' = ' + totalOut.toLocaleString() + ' + ' + r.fee_sats.toLocaleString() + ' &nbsp;<span class="badge ' + (ok ? 'badge-ok' : 'badge-rbf') + '">' + (ok ? '✓' : '✗') + '</span>';
+
+            const rbfEl = $('r-rbf');
+            if (r.rbf_signaling) {
+                rbfEl.innerHTML = '<span class="badge badge-rbf">RBF ON</span>';
+            } else {
+                rbfEl.innerHTML = '<span class="badge badge-ok">off</span>';
+            }
+
+            // Inputs table
+            const ti = $('t-inputs'); ti.innerHTML = '';
+            r.selected_inputs.forEach((inp, i) => {
+                ti.innerHTML += `<tr>
+      <td>${i + 1}</td>
+      <td title="${inp.txid}">${inp.txid.substring(0, 8)}…${inp.txid.slice(-4)}</td>
+      <td>${inp.vout}</td>
+      <td>${inp.value_sats.toLocaleString()}</td>
+      <td>${inp.script_type}</td>
+    </tr>`;
+            });
+
+            // Outputs table
+            const to = $('t-outputs'); to.innerHTML = '';
+            r.outputs.forEach(o => {
+                const badge = o.is_change
+                    ? '<span class="badge badge-change">change</span>'
+                    : '<span class="badge badge-payment">payment</span>';
+                to.innerHTML += `<tr>
+      <td>${o.n}</td>
+      <td>${o.value_sats.toLocaleString()}</td>
+      <td>${o.script_type}</td>
+      <td>${badge}</td>
+    </tr>`;
+            });
+
+            // Warnings
+            const wEl = $('r-warnings'); wEl.innerHTML = '';
+            if (r.warnings.length === 0) {
+                wEl.innerHTML = '<span style="color:#555">none</span>';
+            } else {
+                r.warnings.forEach(w => {
+                    wEl.innerHTML += `<span class="badge badge-warn">${w.code}</span>`;
+                });
+            }
+
+            // PSBT
+            $('r-psbt').textContent = r.psbt_base64;
+            try {
+                const bytes = atob(r.psbt_base64).length;
+                $('r-psbt-hint').textContent = `${bytes} bytes · magic: psbt\\xff`;
+            } catch (e) { }
+
+            $('result').style.display = 'block';
+        }
+
+        function showErr(msg) {
+            const el = $('error');
+            el.textContent = msg;
+            el.style.display = 'block';
+            $('result').style.display = 'none';
+        }
+    </script>
+</body>
+
+</html>
